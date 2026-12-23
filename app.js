@@ -21,13 +21,14 @@ function h(tag, props = {}, ...kids) {
   return el;
 }
 let shownAt = 0; // защита от случайного второго нажатия сразу после смены экрана
-const btn = (text, onclick, cls = '') => h('button', { type: 'button', class: cls,
+const btn = (text, onclick, cls = '', keys = null) => h('button', { type: 'button', class: cls, 'data-keys': keys,
   onclick: e => { if (!e.isTrusted || cls === 'pain' || performance.now() - shownAt > 350) onclick(e); } }, text);
 const plural = (n, one, few, many) => {
   const a = n % 100, b = n % 10;
   return a > 10 && a < 20 ? many : b === 1 ? one : b > 1 && b < 5 ? few : many;
 };
 const today = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+const niceTime = s => new Date(s).toLocaleString('ru-RU', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' });
 const niceDate = s => new Date(s).toLocaleDateString('ru-RU', { day: 'numeric', month: 'long' });
 const exOf = id => program.exercises[id];
 const amount = (type, n) => type === 'time' ? `${n} сек` : `${n} ${plural(n, 'раз', 'раза', 'раз')}`;
@@ -82,8 +83,9 @@ let answered = true;
 function ask(title, body, actions) {
   answered = false;
   dialog.replaceChildren(h('h2', { style: 'margin-top:0' }, title), ...body.map(t => h('p', {}, t)),
-    h('div', { class: 'stack' }, actions.map(([t, fn, cls]) => btn(t, () => { answered = true; dialog.close(); fn?.(); }, cls))));
+    h('div', { class: 'stack' }, actions.map(([t, fn, cls]) => btn(t, () => { answered = true; dialog.close(); dialog.replaceChildren(); fn?.(); }, cls))));
   if (!dialog.open) dialog.showModal();
+  dialog.focus(); // чтобы пробел по привычке не нажал первую кнопку
 }
 
 /* ---------- Ход тренировки ---------- */
@@ -200,22 +202,36 @@ function workoutScreen() {
   if (ready) {
     body = [h('p', { class: 'muted' }, `${dose(it)}. ${ex.focus}`), LEVEL[it.level]?.(ex),
       it.insteadOf && h('p', { class: 'muted' }, `Замена упражнения «${exOf(it.insteadOf).name}».`)];
-    controls = [btn('Начать упражнение', () => { wakeAudio(); enter(0); }, 'go'),
+    controls = [btn('Начать упражнение', () => { wakeAudio(); enter(0); }, 'go', 'space'),
       btn('Пропустить', () => { record({ skipped: true }); next(); }, 'link')];
   } else if (!st) {
     body = [h('div', { class: 'panel' }, h('p', { class: 'phase' }, 'Как было?'))];
-    controls = [h('div', { class: 'row' }, btn('Легко', () => rate('easy')), btn('Нормально', () => rate('ok')), btn('Тяжело', () => rate('hard')))];
+    controls = [h('div', { class: 'row' }, btn('Легко', () => rate('easy'), '', '1'), btn('Нормально', () => rate('ok'), '', '2'), btn('Тяжело', () => rate('hard'), '', '3'))];
   } else {
     const word = !st.sec;
     body = [h('div', { class: `panel ${st.kind}` }, h('p', { class: 'phase' }, phaseText(st)),
       h('div', { class: `clock${word ? ' word' : ''}`, role: word ? null : 'timer' }, word ? amount('reps', st.reps) : String(remaining())))];
-    controls = [word ? btn(it.perSide && st.side === 1 ? 'Первая сторона готова' : 'Подход готов', () => enter(a.s + 1), 'go')
-      : h('div', { class: 'row' }, btn(timer.endsAt ? 'Пауза' : 'Продолжить', pause),
-          btn(st.kind === 'rest' ? 'Хватит отдыхать' : 'Дальше', () => { wakeAudio(); enter(a.s + 1); }))];
+    controls = [word ? btn(it.perSide && st.side === 1 ? 'Первая сторона готова' : 'Подход готов', () => enter(a.s + 1), 'go', 'space right')
+      : h('div', { class: 'row' }, btn(timer.endsAt ? 'Пауза' : 'Продолжить', pause, '', 'space'),
+          btn(st.kind === 'rest' ? 'Хватит отдыхать' : 'Дальше', () => { wakeAudio(); enter(a.s + 1); }, '', 'right'))];
   }
-  const bar = h('div', { class: 'bar' }, h('div', {}, controls, btn('Болит голова или шея', pain, 'pain')));
-  return [head, body, scheme(it.ex, h), info(ex, ready), bar];
+  const hint = ready ? 'Пробел: начать' : !st ? 'Клавиши 1, 2, 3: легко, нормально, тяжело'
+    : st.sec ? 'Пробел: пауза. Стрелка вправо: дальше' : 'Пробел: подход готов';
+  const bar = h('div', { class: 'bar' }, h('div', {}, controls, btn('Болит голова или шея', pain, 'pain'), h('p', { class: 'keys' }, hint)));
+  return [head, h('div', { class: `stage${ready ? ' ready' : ''}` }, body), h('div', { class: 'guide' }, scheme(it.ex, h), info(ex, ready || wide.matches)), bar];
 }
+
+// После щелчка мышью по «Как делать» пробел снова управляет таймером.
+document.addEventListener('click', e => { if (e.detail > 0) e.target.closest('summary')?.blur(); });
+// Клавиатура: нажимаем ту же кнопку, что и мышью.
+document.addEventListener('keydown', e => {
+  if (!act() || dialog.open || e.ctrlKey || e.metaKey || e.altKey) return;
+  const key = { ' ': 'space', ArrowRight: 'right', 1: '1', 2: '2', 3: '3' }[e.key];
+  if (!key || (key === 'space' && e.target.closest?.('button, summary, a, input'))) return;
+  e.preventDefault();
+  if (e.repeat || performance.now() - shownAt <= 350) return;
+  document.querySelector(`[data-keys~="${key}"]`)?.click();
+});
 
 /* ---------- Сегодня ---------- */
 function todayScreen() {
@@ -233,8 +249,8 @@ function todayScreen() {
     w.light && h('p', { class: 'note' }, 'Лёгкая неделя: тело восстанавливается, поэтому нагрузка меньше.'),
     (days === 0 || days === 1) && h('p', { class: 'note' }, `Сегодня день отдыха. Следующая тренировка ${days === 0 ? 'послезавтра' : 'завтра'}.`),
     h('div', { class: 'stack' }, btn('Начать тренировку', start, 'go')),
-    L.BLOCKS.map(b => [h('h2', {}, BLOCK[b]), h('ol', { class: 'route' }, w.items.filter(i => i.block === b).map(i =>
-      h('li', {}, h('span', {}, exOf(i.ex).name, i.insteadOf && h('small', {}, `вместо «${exOf(i.insteadOf).name}»`)), h('span', { class: 'dose' }, dose(i)))))]),
+    h('div', { class: 'blocks' }, L.BLOCKS.map(b => h('section', {}, h('h2', {}, BLOCK[b]), h('ol', { class: 'route' }, w.items.filter(i => i.block === b).map(i =>
+      h('li', {}, h('span', {}, exOf(i.ex).name, i.insteadOf && h('small', {}, `вместо «${exOf(i.insteadOf).name}»`)), h('span', { class: 'dose' }, dose(i)))))))),
   ];
 }
 
@@ -246,14 +262,14 @@ function programScreen() {
     off.length > 0 && [h('h2', {}, 'Отключены из-за боли'), off.map(id => h('div', { class: 'top' }, h('span', {}, exOf(id).name),
       btn('Вернуть', () => ask(`Вернуть «${exOf(id).name}»?`, ['В первый раз будет вариант проще и с меньшей нагрузкой.'], [
         ['Вернуть', () => { state = L.unblock(state, id); save(); render(); }, 'primary'], ['Оставить замену', null]]))))],
-    L.BLOCKS.map(b => [h('h2', {}, BLOCK[b]), Object.entries(program.exercises).filter(([, e]) => e.block === b).map(([id, ex]) => {
+    h('div', { class: 'blocks' }, L.BLOCKS.map(b => h('section', {}, h('h2', {}, BLOCK[b]), Object.entries(program.exercises).filter(([, e]) => e.block === b).map(([id, ex]) => {
       const d = h('details', {}, h('summary', {}, ex.name));
       d.addEventListener('toggle', () => {
         if (d.open && d.children.length === 1) d.append(h('p', { class: 'muted' }, ex.focus), scheme(id, h), ...info(ex, true).filter(Boolean),
           h('p', { class: 'muted' }, 'Источники: ', ex.sources.map((s, i) => [i ? ', ' : '', h('a', { href: program.sources[s].url, target: '_blank', rel: 'noopener noreferrer' }, program.sources[s].title)])));
       });
       return d;
-    })])];
+    }))))];
 }
 
 /* ---------- Прогресс ---------- */
@@ -301,9 +317,19 @@ async function importData(e) {
   if (!f) return;
   try {
     const s = L.parseBackup(await f.text(), program);
-    ask('Восстановить копию?', [`В копии ${s.history.length} ${plural(s.history.length, 'запись', 'записи', 'записей')}. Нынешняя история на телефоне заменится.`], [
+    const last = x => x.history.at(-1)?.date, when = x => last(x) ? niceTime(last(x)) : 'ещё нет';
+    const older = last(state) && (!last(s) || Date.parse(last(s)) < Date.parse(last(state)));
+    ask('Восстановить копию?', [`В копии ${s.history.length} ${plural(s.history.length, 'запись', 'записи', 'записей')}. Последняя тренировка в копии: ${when(s)}. На этом устройстве: ${when(state)}.`,
+      older ? 'Внимание: копия старее. Если восстановить её, более новые тренировки на этом устройстве пропадут.' : 'История на этом устройстве заменится копией.'], [
       ['Восстановить', () => { state = { ...s, lastExport: state.lastExport }; save(); render(); }, 'primary'], ['Отмена', null]]);
   } catch (err) { ask('Копия не подошла', [err.message, 'Нынешняя история не изменилась.'], [['Понятно', null, 'primary']]); }
+}
+function transfer() {
+  ask('Перенести на другое устройство', [
+    'Начинайте с того устройства, где тренировались последним.',
+    '1. Сохраните файл здесь. 2. Отправьте его себе, например письмом. 3. На другом устройстве откройте «Настройки» и нажмите «Восстановить из копии».',
+    'История на другом устройстве заменится.',
+  ], [['Сохранить файл', exportData, 'primary'], ['Отмена', null]]);
 }
 function settingsScreen() {
   const t = new Date(); t.setDate(t.getDate() + 1);
@@ -312,7 +338,7 @@ function settingsScreen() {
   const file = h('input', { type: 'file', accept: '.json,application/json', class: 'sr', tabindex: '-1', 'aria-hidden': 'true', onchange: importData });
   return [h('h1', {}, 'Настройки'),
     h('h2', {}, 'Напоминания'),
-    h('p', {}, 'Событие в календаре телефона, которое повторяется через день.'),
+    h('p', {}, 'Событие в календаре, которое повторяется через день.'),
     h('div', { class: 'row' }, h('label', {}, 'Первая тренировка', date), h('label', {}, 'Время', time)),
     h('div', { class: 'stack' },
       btn('Открыть в Google Календаре', ok((d, m) => window.open(L.googleUrl(d, m, Intl.DateTimeFormat().resolvedOptions().timeZone), '_blank', 'noopener')), 'primary'),
@@ -320,23 +346,36 @@ function settingsScreen() {
     h('p', {}, 'Перед сохранением проверьте, что в событии стоит повтор каждые 2 дня.'),
     h('details', {}, h('summary', {}, 'Если повтора нет, добавьте его сами'), h('ol', {},
       ['Откройте Календарь, нажмите «+» и выберите «Мероприятие».', 'Напишите «Тренировка», поставьте дату и время.', 'Нажмите «Не повторять», затем «Другое».', 'Выберите повтор каждые 2 дня и нажмите «Готово».', 'Добавьте уведомление за 10 минут и сохраните.'].map(x => h('li', {}, x)))),
+    h('div', { id: 'install', hidden: !installer }, h('h2', {}, 'Значок приложения'), h('p', {}, 'Приложение будет открываться в своём окне.'),
+      btn('Установить приложение', () => { installer?.prompt(); setInstaller(null); })),
     h('h2', {}, 'Звук'),
     btn(state.sound ? 'Выключить звук таймера' : 'Включить звук таймера', () => { state.sound = !state.sound; save(); wakeAudio(); signal('work'); render(); }),
-    h('h2', {}, 'Копия данных'),
-    h('p', {}, 'История хранится только на этом телефоне. Если очистить данные браузера, она пропадёт. Сохраняйте копию раз в пару недель.'),
+    h('h2', {}, 'Копия и перенос'),
+    h('p', {}, 'История хранится только на этом устройстве, телефон и компьютер не видят записи друг друга. Если очистить данные браузера, она пропадёт. Сохраняйте копию раз в пару недель.'),
     h('p', { class: 'muted' }, state.lastExport ? `Последняя копия: ${niceDate(state.lastExport)}.` : 'Копии ещё нет.'),
-    h('div', { class: 'stack' }, btn('Сохранить копию', exportData, 'primary'), btn('Восстановить из копии', () => file.click()), file),
+    h('div', { class: 'stack' }, btn('Сохранить копию', exportData, 'primary'), btn('Перенести на другое устройство', transfer), btn('Восстановить из копии', () => file.click()), file),
     h('p', { class: 'muted' }, 'Приложение не заменяет врача или тренера. Упражнения не должны вызывать боль.'),
   ];
 }
 
+let installer = null;
+function setInstaller(e) { installer = e; const box = $('#install'); if (box) box.hidden = !e; }
+addEventListener('beforeinstallprompt', setInstaller);
+addEventListener('appinstalled', () => setInstaller(null));
+
 /* ---------- Показ ---------- */
+const wide = matchMedia('(min-width: 900px) and (min-height: 540px)'); // то же условие в style.css
+wide.addEventListener('change', () => { if (state && act()) render(); });
 const TABS = { today: ['Сегодня', todayScreen], program: ['Программа', programScreen], progress: ['Прогресс', progressScreen], settings: ['Настройки', settingsScreen] };
 function render(top) {
   shownAt = performance.now();
   const busy = !!act();
+  // Раскрытые подсказки остаются раскрытыми, пока идёт то же упражнение.
+  const kept = !top && busy && !$('.stage.ready') ? [...document.querySelectorAll('.guide details')].map(d => d.open) : [];
   document.body.classList.toggle('workout', busy);
+  main.dataset.view = busy ? 'workout' : tab;
   main.replaceChildren(...(busy ? workoutScreen() : TABS[tab][1]()).flat(9).filter(Boolean));
+  if (kept.length) document.querySelectorAll('.guide details').forEach((d, i) => { d.open = kept[i]; });
   nav.replaceChildren(...Object.entries(TABS).map(([id, [t]]) => h('button', { type: 'button', 'aria-current': id === tab ? 'page' : null, onclick: () => { tab = id; render(true); } }, t)));
   if (top) { scrollTo(0, 0); main.focus({ preventScroll: true }); }
 }

@@ -1,5 +1,5 @@
 // При каждом изменении приложения увеличивайте номер версии.
-const CACHE = 'marshrut-1';
+const CACHE = 'marshrut-2';
 const FILES = ['./', 'index.html', 'style.css', 'app.js', 'logic.js', 'poses.js', 'program.json', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png'];
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES.map(f => new Request(f, { cache: 'reload' })))).then(() => self.skipWaiting()));

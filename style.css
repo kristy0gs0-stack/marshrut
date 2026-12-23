@@ -88,3 +88,45 @@ a { color: var(--rope); overflow-wrap: anywhere; }
 @media (prefers-reduced-motion: no-preference) { .cable i::after { transition: transform .25s, background .25s; } }
 .panel { margin-top: .75rem; }
 .row label { align-content: end; }
+.keys { display: none; }
+
+/* Компьютер: слева как делать, справа таймер и кнопки. Телефонный вид выше не меняется. */
+@media (min-width: 900px) and (min-height: 540px) {
+  main { max-width: 38rem; padding: 2rem 2rem 6rem; }
+  main[data-view=today], main[data-view=program] { max-width: 76rem; }
+  main[data-view=today] > .stack { max-width: 24rem; }
+  .blocks { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 3rem; }
+  .blocks h2 { margin-top: 1.25rem; }
+  #nav { justify-content: center; }
+  #nav button { flex: 0 1 11rem; font-size: 1.0625rem; }
+  button:hover { box-shadow: inset 0 0 0 1px currentColor; }
+
+  .workout main { max-width: 84rem; min-height: 100dvh; padding: 1.5rem 2.5rem; display: grid; column-gap: 3.5rem;
+    grid-template: "cable cable" auto "top top" auto "title stage" auto "guide stage" auto "guide bar" 1fr / minmax(0, 1.15fr) minmax(0, 1fr); }
+  .workout .cable { grid-area: cable; margin-bottom: .5rem; }
+  .workout .top { grid-area: top; }
+  .workout h1 { grid-area: title; font-size: 2.5rem; }
+  .guide { grid-area: guide; font-size: 1.125rem; }
+  .guide .scheme svg { max-height: min(30vh, max(5.5rem, calc(100vh - 575px))); }
+  .guide summary { padding: .625rem 0; }
+  .stage { grid-area: stage; }
+  .stage.ready { font-size: 1.375rem; }
+  .stage .panel { margin-top: 0; padding: 1.5rem 1rem; }
+  .stage .phase { font-size: 1.75rem; }
+  .stage .clock { font-size: min(22rem, 40vh, 26vw); }
+  .stage .clock.word { font-size: min(8rem, 9vw); padding: 5vh 0; }
+  .bar { grid-area: bar; position: static; border: 0; padding: 1.25rem 0 0; }
+  .bar > div { max-width: none; }
+  .bar .row button { min-height: 4rem; font-size: 1.25rem; }
+  .keys { display: block; margin: 0; text-align: center; color: var(--slate); }
+}
+/* Невысокое окно, например в MacBook или с открытыми панелями */
+@media (min-width: 900px) and (min-height: 540px) and (max-height: 879px) {
+  .workout main { padding-block: .75rem; }
+  .workout h1 { font-size: 2rem; }
+  .guide { font-size: 1rem; line-height: 1.4; }
+  .guide summary { padding: .375rem 0; }
+  .guide details ol, .guide details ul { margin-bottom: .5rem; }
+  .guide details li { margin: .15rem 0; }
+}
+main:focus-visible, dialog:focus-visible { outline: none; }
